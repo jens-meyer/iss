@@ -1,16 +1,16 @@
 import { laender } from './laender.js';
 
 // ---- Einstellungen ----
-const DREHUNG = 1.4;        // Grad pro Sekunde
-const START = { lon: 4 };
-const BAHN = { mitte: -16, hub: 30, takt: 1.6 }; // Flugbahn pendelt zwischen Nord und Süd, wie bei der ISS
+const DREHUNG = 0.05;       // Grad pro Sekunde, kaum sichtbar
+const START = { lon: 12, lat: 6 };   // Europa im mittleren Fenster
 const ABSTAND = 3;          // Abstand der Kamera in Erdradien
 const RADIUS = 0.66;        // Erdradius, gemessen in Fotobreiten
 const MITTE_X = 0.505;      // Erdmitte im Foto
-const MITTE_Y = 0.80;
+const MITTE_Y = 0.775;
 const SONNE = norm([-0.92, 0.36, 0.30]);
 const FOTO = 1703 / 2560;   // Seitenverhältnis des Fensterfotos
-const RAND = 1.06;          // Fensterfoto etwas größer als der Bildschirm
+const WOLKEN = 0.5;         // Deckkraft der Wolken: 0 = keine, 1 = dicht
+const HIMMEL = { weite: 0.55, lon: 103 };   // Sternenhimmel: Blickwinkel und Ausrichtung
 
 const $ = id => document.getElementById(id);
 const szene = $('szene'), erde = $('erde'), umriss = $('umriss'), fenster = $('fenster'), info = $('info');
@@ -23,7 +23,7 @@ function norm(v) { const l = Math.hypot(...v); return v.map(x => x / l); }
 let W, H, foto, brennweite, mx, my, dpr, schaerfe = 1;
 function messen() {
   W = szene.clientWidth; H = szene.clientHeight;
-  foto = Math.max(W, H / FOTO) * RAND;
+  foto = Math.max(W, H / FOTO);
   dpr = Math.min(devicePixelRatio || 1, 2);
   fenster.style.width = foto + 'px';
   fenster.style.height = foto * FOTO + 'px';
@@ -38,9 +38,9 @@ const VS = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 const FS = `#version 300 es
 precision highp float;
-uniform vec2 mitte; uniform float brenn, hoehe, wolkenweg, sterndreh;
-uniform vec3 sonne; uniform mat3 dreh;
-uniform sampler2D tag, nacht, wolken;
+uniform vec2 mitte; uniform float brenn, hoehe, wolkenweg, weite;
+uniform vec3 sonne; uniform mat3 dreh, himmel;
+uniform sampler2D tag, nacht, wolken, milch;
 out vec4 farbe;
 const float PI = 3.14159265, D = ${ABSTAND.toFixed(1)};
 vec2 karte(vec3 n){
@@ -48,18 +48,15 @@ vec2 karte(vec3 n){
   float a = fract(u), b = fract(u + .5) - .5;          // vermeidet die Naht bei 180 Grad
   return vec2(fwidth(a) <= fwidth(b) + 1e-6 ? a : b, .5 - asin(clamp(n.y, -1., 1.)) / PI);
 }
-float h(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-vec3 sterne(vec3 r){
-  vec3 s = vec3(0);
-  for (int i = 0; i < 2; i++) {
-    vec3 q = r * (i == 0 ? 190. : 300.), z = floor(q);
-    float w = h(z + float(i) * 31.);
-    if (w > .982) {
-      float d = length(fract(q) - .5);
-      s += smoothstep(.2, .0, d) * mix(vec3(.7,.82,1.), vec3(1.,.9,.78), h(z + 7.)) * (.45 + 50. * (w - .982));
-    }
-  }
-  return s;
+float wolke(vec2 u){                                   // weich, durchsichtig, dünne Schleier entfallen
+  float w = texture(wolken, u, 1.2).r;
+  return smoothstep(.22, 1.05, w) * ${WOLKEN.toFixed(2)};
+}
+vec3 milchstrasse(vec2 p){
+  vec3 g = normalize(vec3(p.x, -p.y, -weite)) * himmel;
+  float u = .5 - atan(g.x, g.z) / (2.*PI);
+  vec3 m = textureLod(milch, vec2(u, .5 - asin(clamp(g.y, -1., 1.)) / PI), 0.).rgb;
+  return pow(m, vec3(3.)) * .065;
 }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, hoehe - gl_FragCoord.y) - mitte;
@@ -73,11 +70,11 @@ void main(){
   vec2 uw = vec2(uv.x + wolkenweg, uv.y);
   vec3 t = texture(tag, uv).rgb, l = max(texture(nacht, uv).rgb - .34, 0.) * 1.5;   // nur Stadtlichter, kein Schimmer
 
-  float w = texture(wolken, uw).r;
+  float w = wolke(uw);
   vec3 sg = sonne * dreh;                               // Wolkenschatten
   vec3 e = normalize(cross(vec3(0,1,0), g)), nn = cross(g, e);
   vec2 sv = vec2(dot(sg, e), -dot(sg, nn)) * .0016;
-  float ws = texture(wolken, uw + sv * vec2(.5, 1.)).r;
+  float ws = wolke(uw + sv * vec2(.5, 1.));
 
   float nah = length(o + r * -b);   // kleinster Abstand zur Erdmitte
   float aa = fwidth(nah);
@@ -101,7 +98,7 @@ void main(){
   float hl = smoothstep(-.18, .35, so);
   f = mix(f, vec3(.17, .42, .95) * hl, clamp(dunst * .82 + .05, 0., 1.) * hl);
 
-  vec3 a = sterne(r * mat3(cos(sterndreh),0.,sin(sterndreh), 0.,1.,0., -sin(sterndreh),0.,cos(sterndreh)));
+  vec3 a = milchstrasse(p);
   vec3 rn = normalize(o + r * -b);
   float rs = smoothstep(-.22, .45, dot(rn, sonne));
   float x = max(nah - 1., 0.);
@@ -110,32 +107,68 @@ void main(){
   k = 1. - exp(-k * 1.5);
   farbe = vec4(pow(k, vec3(1. / 2.2)), 1.);
 }`;
+// Echte Sterne nach Himmelskatalog
+const SVS = `#version 300 es
+in vec2 ort; in vec2 art; uniform vec2 mitte, bild; uniform float weite, rand, punkt; uniform mat3 himmel;
+out vec3 licht; out float schein;
+void main(){
+  float a = ort.x * 3.14159265, d = ort.y * 1.57079633, mag = art.x * 10.2 - 1.5, bv = art.y * 2.55 - .4;
+  vec3 v = himmel * vec3(cos(d) * sin(a), sin(d), cos(d) * cos(a));
+  vec2 p = weite * vec2(v.x, -v.y) / max(-v.z, 1e-3), q = mitte + p;
+  bool weg = v.z > -.05 || length(p) < rand;
+  gl_Position = weg ? vec4(9.) : vec4(q.x / bild.x * 2. - 1., 1. - q.y / bild.y * 2., 0., 1.);
+  float h = pow(10., -.4 * (mag - 3.2) * .38);
+  schein = smoothstep(2.2, 0., mag);
+  gl_PointSize = punkt * (2.9 + 1.6 * smoothstep(5., 1., mag) + 7. * schein);
+  vec3 f = bv < .4 ? mix(vec3(.66, .77, 1.), vec3(1., .98, .96), clamp((bv + .3) / .7, 0., 1.)) : mix(vec3(1., .98, .96), vec3(1., .74, .5), clamp((bv - .4) / 1.3, 0., 1.));
+  licht = f * min(h, 1.6) * smoothstep(1., 1.05, length(p) / rand);
+}`;
+const SFS = `#version 300 es
+precision highp float; in vec3 licht; in float schein; out vec4 farbe;
+void main(){
+  float r = length(gl_PointCoord * 2. - 1.);
+  float kern = exp(-r * r * mix(2.6, 24., schein)), hof = exp(-r * r * 5.) * .10 * schein;
+  farbe = vec4(licht * (kern + hof) * smoothstep(1., .8, r), 1.);
+}`;
 
 const gl = erde.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-let U, bereit = false;
+let U, US, P, PS, feld, sternfeld, anzahl = 0, bereit = false;
 
-function programm() {
+function bauen(vs, fs, namen) {
   const pr = gl.createProgram();
-  for (const [t, q] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+  for (const [t, q] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(t); gl.shaderSource(s, q); gl.compileShader(s); gl.attachShader(pr, s);
   }
   gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS))
     throw new Error(gl.getAttachedShaders(pr).map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(pr));
-  gl.useProgram(pr);
+  return [pr, Object.fromEntries(namen.map(n => [n, gl.getUniformLocation(pr, n)]))];
+}
+function programm() {
+  [P, U] = bauen(VS, FS, ['mitte', 'brenn', 'hoehe', 'wolkenweg', 'weite', 'himmel', 'sonne', 'dreh', 'tag', 'nacht', 'wolken', 'milch']);
+  [PS, US] = bauen(SVS, SFS, ['mitte', 'bild', 'weite', 'rand', 'punkt', 'himmel']);
+  gl.useProgram(P);
+  feld = gl.createVertexArray(); gl.bindVertexArray(feld);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const p = gl.getAttribLocation(pr, 'p');
+  const p = gl.getAttribLocation(P, 'p');
   gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  U = {};
-  for (const n of ['mitte', 'brenn', 'hoehe', 'wolkenweg', 'sterndreh', 'sonne', 'dreh', 'tag', 'nacht', 'wolken'])
-    U[n] = gl.getUniformLocation(pr, n);
-  gl.uniform1i(U.tag, 0); gl.uniform1i(U.nacht, 1); gl.uniform1i(U.wolken, 2);
+  gl.uniform1i(U.tag, 0); gl.uniform1i(U.nacht, 1); gl.uniform1i(U.wolken, 2); gl.uniform1i(U.milch, 3);
   gl.uniform3fv(U.sonne, SONNE);
-  for (const i of [0, 1, 2]) {                          // schwarze Platzhalter
+  gl.blendFunc(gl.ONE, gl.ONE);
+  for (const i of [0, 1, 2, 3]) {                       // schwarze Platzhalter
     gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   }
+}
+async function sterneLaden() {
+  const d = await (await fetch('bilder/sterne.bin')).arrayBuffer();
+  sternfeld = gl.createVertexArray(); gl.bindVertexArray(sternfeld);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+  const o = gl.getAttribLocation(PS, 'ort'), a = gl.getAttribLocation(PS, 'art');
+  gl.enableVertexAttribArray(o); gl.vertexAttribPointer(o, 2, gl.SHORT, true, 6, 0);
+  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.UNSIGNED_BYTE, true, 6, 4);
+  anzahl = d.byteLength / 6;
 }
 
 async function bild(platz, datei) {
@@ -157,12 +190,13 @@ async function bild(platz, datei) {
 }
 
 // ---- Drehung und Umrechnung ----
-let lon = START.lon, lat = 0, M;
-function matrix() {
-  const a = lon * RAD, b = lat * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+let lon = START.lon, lat = START.lat, M;
+function drehung(lo, la) {
+  const a = lo * RAD, b = la * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
   // Zeilen: rechts, oben, zur Kamera (in Erdkoordinaten)
-  M = [[ca, 0, -sa], [-sa * sb, cb, -ca * sb], [sa * cb, sb, ca * cb]];
+  return [[ca, 0, -sa], [-sa * sb, cb, -ca * sb], [sa * cb, sb, ca * cb]];
 }
+const flach = m => [0, 1, 2].flatMap(i => [m[0][i], m[1][i], m[2][i]]);
 function aufBild(lo, la) {
   const a = lo * RAD, b = la * RAD, c = Math.cos(b), g = [Math.sin(a) * c, Math.sin(b), Math.cos(a) * c];
   const v = M.map(z => z[0] * g[0] + z[1] * g[1] + z[2] * g[2]);
@@ -191,15 +225,18 @@ function laenderLaden() {
       grenzen[k] = { ringe, w, o, s, n };
     }).catch(e => console.warn('Grenze fehlt:', k, e));
 }
+function innerhalb(g, lo, la) {
+  let drin = false;
+  for (const r of g.ringe)
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+      if ((r[i + 1] > la) !== (r[j + 1] > la) && lo < (r[j] - r[i]) * (la - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) drin = !drin;
+  return drin;
+}
 function landBei(lo, la) {
   for (const k in grenzen) {
     const g = grenzen[k];
     if (lo < g.w || lo > g.o || la < g.s || la > g.n) continue;
-    let drin = false;
-    for (const r of g.ringe)
-      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-        if ((r[i + 1] > la) !== (r[j + 1] > la) && lo < (r[j] - r[i]) * (la - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) drin = !drin;
-    if (drin) return k;
+    if (innerhalb(g, lo, la)) return k;
   }
   return null;
 }
@@ -235,7 +272,7 @@ function umrissZeichnen(k, staerke) {
 }
 
 // ---- Scheibe oder Rahmen? ----
-let maske = null, fx = 0, fy = 0;
+let maske = null;
 function maskeLesen() {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * FOTO);
   const x = c.getContext('2d', { willReadFrequently: true });
@@ -244,22 +281,46 @@ function maskeLesen() {
 }
 function durchScheibe(x, y) {
   if (!maske) return true;
-  const u = Math.floor(((x - W / 2 - fx) / foto + .5) * maske.b), v = Math.floor(((y - H / 2 - fy) / (foto * FOTO) + .5) * maske.h);
+  const u = Math.floor(((x - W / 2) / foto + .5) * maske.b), v = Math.floor(((y - H / 2) / (foto * FOTO) + .5) * maske.h);
   return u >= 0 && v >= 0 && u < maske.b && v < maske.h && maske.d[(v * maske.b + u) * 4 + 3] < 128;
 }
 
 // ---- Maus und Finger ----
-let zeiger = null, zx = 0, zy = 0, sx = 0, sy = 0, tippen = false;
+let zeiger = null, tippen = false, zug = null, vx = 0, vy = 0;
+const weite = (x, y) => Math.hypot(x, y);
+function drehen(dx, dy) {                              // Punkte auf dem Bildschirm in Grad
+  const f = (ABSTAND - 1) / brennweite / RAD * 1.25;
+  lon -= dx * f; lat = Math.max(-75, Math.min(75, lat + dy * f));
+}
+szene.addEventListener('pointerdown', e => {
+  if (e.button || zug || e.target.closest('button')) return;
+  zug = { id: e.pointerId, x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, t: e.timeStamp, los: false };
+  vx = vy = 0;
+  szene.setPointerCapture(e.pointerId);
+});
 szene.addEventListener('pointermove', e => {
-  if (e.pointerType === 'touch') return;
-  tippen = false; zeiger = [e.clientX, e.clientY];
-  zx = e.clientX / W * 2 - 1; zy = e.clientY / H * 2 - 1;
+  if (zug && e.pointerId === zug.id) {
+    if (!zug.los && weite(e.clientX - zug.ax, e.clientY - zug.ay) > 6) { zug.los = true; aktiv = null; }
+    if (zug.los) {
+      const dx = e.clientX - zug.x, dy = e.clientY - zug.y, dt = Math.max(8, e.timeStamp - zug.t);
+      drehen(dx, dy); vx += (dx / dt - vx) * .4; vy += (dy / dt - vy) * .4;
+      const v = weite(vx, vy); if (v > 1.2) { vx *= 1.2 / v; vy *= 1.2 / v; }   // Schwung begrenzen
+    }
+    zug.x = e.clientX; zug.y = e.clientY; zug.t = e.timeStamp;
+  }
+  if (e.pointerType !== 'touch') { tippen = false; zeiger = e.target.closest('button') ? null : [e.clientX, e.clientY]; }
 });
-szene.addEventListener('pointerup', e => {
-  if (e.pointerType !== 'touch') return;
-  tippen = true; aktiv = suche(e.clientX, e.clientY); zeiger = aktiv ? [e.clientX, e.clientY] : null;
-});
-document.documentElement.addEventListener('pointerleave', () => { if (!tippen) { zeiger = null; zx = zy = 0; } });
+function loslassen(e) {
+  if (!zug || e.pointerId !== zug.id) return;
+  if (ruhig.matches || e.timeStamp - zug.t > 80) vx = vy = 0;   // vor dem Loslassen angehalten
+  if (e.type === 'pointerup' && e.pointerType === 'touch') {
+    tippen = true; aktiv = zug.los ? null : suche(e.clientX, e.clientY); zeiger = aktiv ? [e.clientX, e.clientY] : null;
+  }
+  zug = null;
+}
+szene.addEventListener('pointerup', loslassen);
+szene.addEventListener('pointercancel', loslassen);
+document.documentElement.addEventListener('pointerleave', () => { if (!tippen) zeiger = null; });
 
 function suche(x, y) {
   if (!durchScheibe(x, y)) return null;
@@ -271,12 +332,16 @@ function suche(x, y) {
 let aktiv = null, gezeigt = null, staerke = 0, ix = 0, iy = 0;
 function infoZeigen() {
   if (aktiv && aktiv !== gezeigt) {
-    info.children[0].textContent = laender[aktiv].name;
-    info.children[1].textContent = laender[aktiv].text;
+    const l = laender[aktiv], neu = (art, text) => Object.assign(document.createElement(art), { textContent: text });
+    const kopf = neu('h2', l.name), teile = [kopf];
+    if (l.flagge) { const f = new Image(); f.src = l.flagge; f.alt = 'Flag of ' + l.name; kopf.prepend(f); }
+    if (l.text) teile.push(neu('p', l.text));
+    if (l.zeilen) { const d = document.createElement('dl'); for (const [a, b] of l.zeilen) d.append(neu('dt', a), neu('dd', b)); teile.push(d); }
+    info.replaceChildren(...teile);
     gezeigt = aktiv;
   }
   info.classList.toggle('da', !!aktiv);
-  szene.style.cursor = aktiv ? 'pointer' : '';
+  szene.style.cursor = zug?.los ? 'grabbing' : aktiv ? 'pointer' : zeiger && durchScheibe(...zeiger) ? 'grab' : '';
   if (aktiv && zeiger) {
     const b = info.offsetWidth, h = info.offsetHeight;
     // Kleine Länder: Fenster daneben oder darüber, damit nichts verdeckt wird. Große: an der Maus.
@@ -290,32 +355,37 @@ function infoZeigen() {
 }
 
 // ---- Ablauf ----
-let vorher = 0, weg = 0, tempo = 1, wolken = 0, langsam = 0, bilder = 0;
+let vorher = 0, tempo = 1, wolken = 0, langsam = 0, bilder = 0;
 function schritt(t) {
   requestAnimationFrame(schritt);
   const roh = vorher ? t - vorher : 16, dt = Math.min(roh, 60) / 1000; vorher = t;
-  const still = ruhig.matches, weich = 1 - Math.exp(-dt * 3.2);
-  sx += (zx - sx) * weich; sy += (zy - sy) * weich;
-  tempo += ((aktiv ? 0 : 1) - tempo) * (1 - Math.exp(-dt * 5));   // über einem Land bleibt die Erde stehen
-  if (!still) { weg += DREHUNG * dt * tempo; wolken += dt * .000035; }
-  const s = t / 1000, m = still ? 0 : 1;
-  // Raumstation schwebt, Blick folgt der Maus
-  fx = m * foto * (-sx * .012 + Math.sin(s * .31) * .0022);
-  fy = m * foto * (-sy * .010 + Math.sin(s * .23 + 1) * .0026);
-  mx = W / 2 + foto * (MITTE_X - .5) - m * sx * foto * .022;
-  my = H / 2 + foto * (MITTE_Y - FOTO / 2) - m * sy * foto * .016;
-  lon = START.lon + weg + m * sx * 5; lat = BAHN.mitte + BAHN.hub * Math.cos(weg * BAHN.takt * RAD) - m * sy * 4;
-  matrix();
-  fenster.style.transform = `translate3d(${fx}px, ${fy}px, 0)`;
+  tempo += ((aktiv || zug ? 0 : 1) - tempo) * (1 - Math.exp(-dt * 5));   // über einem Land bleibt die Erde stehen
+  if (!ruhig.matches) { lon += DREHUNG * dt * tempo; wolken += dt * .00002; }
+  if (!zug && weite(vx, vy) > .004) {                  // nach dem Ziehen sanft ausrollen
+    drehen(vx * dt * 1000, vy * dt * 1000);
+    const b = Math.exp(-dt * 4); vx *= b; vy *= b;
+  }
+  mx = W / 2 + foto * (MITTE_X - .5); my = H / 2 + foto * (MITTE_Y - FOTO / 2);
+  M = drehung(lon, lat);
 
   if (bereit) {
     const k = erde.width / W;
+    const sky = flach(drehung(lon + HIMMEL.lon, lat)), fs = HIMMEL.weite * foto * k;
     gl.viewport(0, 0, erde.width, erde.height);
+    gl.useProgram(P); gl.bindVertexArray(feld); gl.disable(gl.BLEND);
     gl.uniform2f(U.mitte, mx * k, my * k); gl.uniform1f(U.brenn, brennweite * k); gl.uniform1f(U.hoehe, erde.height);
-    gl.uniform1f(U.wolkenweg, wolken % 1); gl.uniform1f(U.sterndreh, (weg * .25 + sx) * RAD);
-    gl.uniformMatrix3fv(U.dreh, false, [0, 1, 2].flatMap(i => [M[0][i], M[1][i], M[2][i]]));
+    gl.uniform1f(U.wolkenweg, wolken % 1); gl.uniform1f(U.weite, fs);
+    gl.uniformMatrix3fv(U.himmel, false, sky);
+    gl.uniformMatrix3fv(U.dreh, false, flach(M));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (!tippen) aktiv = zeiger ? suche(...zeiger) : null;
+    if (anzahl) {
+      gl.useProgram(PS); gl.bindVertexArray(sternfeld); gl.enable(gl.BLEND);
+      gl.uniform2f(US.mitte, mx * k, my * k); gl.uniform2f(US.bild, erde.width, erde.height);
+      gl.uniform1f(US.weite, fs); gl.uniform1f(US.rand, RADIUS * foto * k); gl.uniform1f(US.punkt, Math.max(1, k));
+      gl.uniformMatrix3fv(US.himmel, false, sky);
+      gl.drawArrays(gl.POINTS, 0, anzahl);
+    }
+    if (!tippen) aktiv = zeiger && !zug?.los && weite(vx, vy) < .03 ? suche(...zeiger) : null;
     staerke += ((aktiv ? 1 : 0) - staerke) * (1 - Math.exp(-dt * 11));
     if (aktiv && aktiv !== gezeigt) staerke = 0;
     umrissZeichnen(aktiv || gezeigt, Math.max(staerke, aktiv ? .02 : 0));
@@ -329,8 +399,29 @@ function schritt(t) {
 }
 
 addEventListener('resize', messen);
-messen(); my = H; mx = W / 2; matrix();
+messen(); my = H; mx = W / 2; M = drehung(lon, lat);
 fenster.decode().then(maskeLesen).catch(() => {});
+
+// ---- Ton ----
+const knopf = $('ton');
+let klang = null, regler = null, tonAn = false;
+async function ton(an) {
+  tonAn = an; knopf.setAttribute('aria-pressed', an);
+  if (an && !klang) {
+    klang = new AudioContext(); regler = klang.createGain(); regler.gain.value = 0; regler.connect(klang.destination);
+    klang.resume();
+    (await import('./ton.js')).weltraum(klang, regler);
+  }
+  if (!klang) return;
+  if (tonAn) klang.resume();
+  regler.gain.cancelScheduledValues(klang.currentTime);
+  regler.gain.setTargetAtTime(tonAn ? .8 : 0, klang.currentTime, tonAn ? 1.2 : .15);
+}
+knopf.addEventListener('click', () => { removeEventListener('pointerup', erster); ton(!tonAn); });
+// Browser erlauben Ton erst nach dem ersten Klick
+function erster(e) { if (e.target.closest?.('button')) return; removeEventListener('pointerup', erster); ton(true); }
+addEventListener('pointerup', erster);
+document.addEventListener('visibilitychange', () => { if (klang) document.hidden ? klang.suspend() : tonAn && klang.resume(); });
 
 function ersatz() { fenster.removeAttribute('srcset'); fenster.src = 'bilder/ersatz.webp'; }
 
@@ -340,13 +431,13 @@ else {
     programm();
     erde.addEventListener('webglcontextlost', () => { bereit = false; ersatz(); });
     requestAnimationFrame(schritt);
-    await Promise.all([bild(0, 'tag-2k.webp'), bild(2, 'wolken-2k.webp')]);
+    await Promise.all([bild(0, 'tag-2k.webp'), bild(2, 'wolken-2k.webp'), sterneLaden()]);
     bereit = true; erde.classList.add('da');
     laenderLaden();
     // Scharfe Bilder erst danach
     const gross = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && Math.max(W, H) * dpr > 1300 && !matchMedia('(pointer: coarse)').matches;
     const sparen = navigator.connection?.saveData;
-    await bild(1, 'nacht.webp');
+    await bild(3, 'milchstrasse.webp'); await bild(1, 'nacht.webp');
     if (!sparen) { await bild(0, gross ? 'tag-8k.webp' : 'tag-4k.webp'); await bild(2, 'wolken.webp'); }
   } catch (e) { console.error(e); if (!bereit) ersatz(); }
 }

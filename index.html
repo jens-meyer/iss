@@ -1,22 +1,22 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#000000">
-<title>Blick auf die Erde</title>
+<title>View of Earth</title>
 <link rel="icon" href="data:,">
-<link rel="preload" as="image" href="bilder/fenster-1920.webp" imagesrcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" imagesizes="max(106vw, 160vh)" fetchpriority="high">
+<link rel="preload" as="image" href="bilder/fenster-1920.webp" imagesrcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" imagesizes="max(100vw, 150.4vh)" fetchpriority="high">
 <link rel="modulepreload" href="laender.js">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  #szene { position: fixed; inset: 0; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #szene { position: fixed; inset: 0; overflow: hidden; touch-action: none; -webkit-tap-highlight-color: transparent; }
   #erde, #umriss { position: absolute; inset: 0; width: 100%; height: 100%; }
   #erde { opacity: 0; transition: opacity 1.2s ease-out; }
   #erde.da { opacity: 1; }
-  #fenster { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; will-change: transform; }
+  #fenster { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
   #info {
     position: absolute; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 32px));
     padding: 14px 18px 15px; color: #eef5fb; background: rgba(6, 14, 24, .88);
@@ -26,15 +26,31 @@
   }
   #info.da { opacity: 1; }
   #info h2 { margin: 0 0 3px; font-size: 21px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+  #info h2 img { width: 40px; height: 24px; margin-right: 11px; vertical-align: -3px; border-radius: 1px; }
   #info p { margin: 0; color: #b9cbda; }
+  #info dl { margin: 8px 0 0; }
+  #info dt { color: #b9cbda; font-size: 13px; }
+  #info dd { margin: 0 0 7px; }
+  #info dd:last-child { margin-bottom: 0; }
+  #ton {
+    position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+    width: 44px; height: 44px; padding: 10px; color: #eef5fb; background: rgba(6, 14, 24, .88);
+    border: 1px solid rgba(150, 210, 255, .45); border-radius: 4px; cursor: pointer;
+  }
+  #ton:hover { border-color: #f2fbff; }
+  #ton:focus-visible { outline: 2px solid #f2fbff; outline-offset: 2px; }
+  #ton svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #ton .an, #ton[aria-pressed="true"] .aus { display: none; }
+  #ton[aria-pressed="true"] .an { display: inline; }
 </style>
 </head>
 <body>
 <main id="szene">
-  <canvas id="erde" role="img" aria-label="Blick aus der Raumstation auf die Erde"></canvas>
+  <canvas id="erde" role="img" aria-label="View of Earth from the space station"></canvas>
   <canvas id="umriss" aria-hidden="true"></canvas>
-  <img id="fenster" alt="" src="bilder/fenster-1920.webp" srcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" sizes="max(106vw, 160vh)" fetchpriority="high" draggable="false">
-  <div id="info" role="status"><h2></h2><p></p></div>
+  <img id="fenster" alt="" src="bilder/fenster-1920.webp" srcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" sizes="max(100vw, 150.4vh)" fetchpriority="high" draggable="false">
+  <div id="info" role="status"></div>
+  <button id="ton" type="button" aria-label="Space sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="an" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/><path class="aus" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
 </main>
 <script type="module" src="erde.js"></script>
 </body>
