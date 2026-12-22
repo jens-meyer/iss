@@ -13,7 +13,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #szene { position: fixed; inset: 0; overflow: hidden; touch-action: none; -webkit-tap-highlight-color: transparent; }
-  #erde, #umriss { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #erde, #umriss, #glas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #erde { opacity: 0; transition: opacity 1.2s ease-out; }
   #erde.da { opacity: 1; }
   #fenster { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; }
@@ -48,6 +48,7 @@
 <main id="szene">
   <canvas id="erde" role="img" aria-label="View of Earth from the space station"></canvas>
   <canvas id="umriss" aria-hidden="true"></canvas>
+  <canvas id="glas" aria-hidden="true"></canvas>
   <img id="fenster" alt="" src="bilder/fenster-1920.webp" srcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" sizes="max(100vw, 150.4vh)" fetchpriority="high" draggable="false">
   <div id="info" role="status"></div>
   <button id="ton" type="button" aria-label="Space sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="an" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/><path class="aus" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>

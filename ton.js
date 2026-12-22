@@ -50,3 +50,26 @@ export function weltraum(ctx, ziel, dauer = 0) {
     setTimeout(() => { if (ctx.state === 'running') naechstes(ctx.currentTime + .05); warten(); }, zufall(4, 10) * 1000);
   })();
 }
+
+// Aufprall: lauter, dumpfer Schlag, dahinter leise knirschendes Glas
+export function knall(ctx, ziel) {
+  const t = ctx.currentTime + .005, sr = ctx.sampleRate, b = ctx.createBuffer(1, sr, sr), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const satt = ctx.createWaveShaper(), dumpf = ctx.createBiquadFilter(), aus = ctx.createGain(), kurve = new Float32Array(1025);
+  for (let i = 0; i < 1025; i++) kurve[i] = Math.tanh((i / 512 - 1) * 2.4);
+  satt.curve = kurve; dumpf.type = 'lowpass'; dumpf.frequency.value = 420; aus.gain.value = 1.0;
+  satt.connect(dumpf).connect(aus).connect(ziel);
+  const huelle = (g, start, laut, lang) => { g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(laut, start + .003); g.gain.exponentialRampToValueAtTime(.0001, start + lang); };
+  for (const [von, bis, laut, lang] of [[150, 42, .9, .55], [230, 85, .5, .3]]) {   // Körper des Schlags
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(von, t); o.frequency.exponentialRampToValueAtTime(bis, t + .12);
+    huelle(g, t, laut, lang); o.connect(g).connect(satt); o.start(t); o.stop(t + lang + .02);
+  }
+  const stoss = (start, art, freq, guete, laut, lang, weiter) => {
+    const q = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    q.buffer = b; f.type = art; f.frequency.value = freq; f.Q.value = guete; huelle(g, start, laut, lang);
+    q.connect(f).connect(g).connect(weiter); q.start(start, Math.random() * .4, lang + .02);
+  };
+  stoss(t, 'lowpass', 300, .7, 2.2, .22, satt);
+  for (let i = 0; i < 7; i++) stoss(t + .03 + Math.random() * .3, 'bandpass', 1100 + Math.random() * 1900, 6, .12 + Math.random() * .1, .03 + Math.random() * .06, ziel);
+}

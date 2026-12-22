@@ -10,6 +10,7 @@ const MITTE_Y = 0.775;
 const SONNE = norm([-0.92, 0.36, 0.30]);
 const FOTO = 1703 / 2560;   // Seitenverhältnis des Fensterfotos
 const WOLKEN = 0.5;         // Deckkraft der Wolken: 0 = keine, 1 = dicht
+const VOGEL_NACH = 20;       // Sekunden, bis der Vogel gegen die Scheibe prallt
 const HIMMEL = { weite: 0.55, lon: 103 };   // Sternenhimmel: Blickwinkel und Ausrichtung
 
 const $ = id => document.getElementById(id);
@@ -354,6 +355,20 @@ function infoZeigen() {
   }
 }
 
+// ---- Vogel ----
+let vogel = null, aufprall = 0, geknallt = false;      // aufprall: Zeitpunkt in Millisekunden
+async function vogelLaden() {
+  const zeit = performance.now(), m = await import('./vogel.js');
+  aufprall = zeit + VOGEL_NACH * 1000;
+  const bild = m.vogelflug($('glas'));
+  vogel = t => {
+    const sek = (t - aufprall) / 1000 + m.AUFPRALL;
+    if (sek < 0) return;
+    bild(sek, { W, H, foto, dpr, ohneVogel: ruhig.matches });
+    if (sek >= m.AUFPRALL && !geknallt) { geknallt = true; if (tonAn && klang) import('./ton.js').then(k => k.knall(klang, regler)); }
+  };
+}
+
 // ---- Ablauf ----
 let vorher = 0, tempo = 1, wolken = 0, langsam = 0, bilder = 0;
 function schritt(t) {
@@ -390,6 +405,7 @@ function schritt(t) {
     if (aktiv && aktiv !== gezeigt) staerke = 0;
     umrissZeichnen(aktiv || gezeigt, Math.max(staerke, aktiv ? .02 : 0));
     infoZeigen();
+    vogel?.(t);
     // Schwache Geräte: Erde etwas gröber zeichnen, damit es flüssig bleibt
     if (++bilder > 90 && roh < 250) {
       langsam += (roh - langsam) * .04;
@@ -433,7 +449,7 @@ else {
     requestAnimationFrame(schritt);
     await Promise.all([bild(0, 'tag-2k.webp'), bild(2, 'wolken-2k.webp'), sterneLaden()]);
     bereit = true; erde.classList.add('da');
-    laenderLaden();
+    laenderLaden(); vogelLaden();
     // Scharfe Bilder erst danach
     const gross = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && Math.max(W, H) * dpr > 1300 && !matchMedia('(pointer: coarse)').matches;
     const sparen = navigator.connection?.saveData;
