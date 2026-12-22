@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<title>Blick auf die Erde</title>
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="bilder/fenster-1920.webp" imagesrcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" imagesizes="max(106vw, 160vh)" fetchpriority="high">
+<link rel="modulepreload" href="laender.js">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #szene { position: fixed; inset: 0; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #erde, #umriss { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #erde { opacity: 0; transition: opacity 1.2s ease-out; }
+  #erde.da { opacity: 1; }
+  #fenster { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; pointer-events: none; will-change: transform; }
+  #info {
+    position: absolute; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 32px));
+    padding: 14px 18px 15px; color: #eef5fb; background: rgba(6, 14, 24, .88);
+    border: 1px solid rgba(150, 210, 255, .45); border-radius: 4px;
+    font: 400 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    pointer-events: none; opacity: 0; transition: opacity .18s; will-change: transform;
+  }
+  #info.da { opacity: 1; }
+  #info h2 { margin: 0 0 3px; font-size: 21px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+  #info p { margin: 0; color: #b9cbda; }
+</style>
+</head>
+<body>
+<main id="szene">
+  <canvas id="erde" role="img" aria-label="Blick aus der Raumstation auf die Erde"></canvas>
+  <canvas id="umriss" aria-hidden="true"></canvas>
+  <img id="fenster" alt="" src="bilder/fenster-1920.webp" srcset="bilder/fenster-1280.webp 1280w, bilder/fenster-1920.webp 1920w, bilder/fenster-2560.webp 2560w" sizes="max(106vw, 160vh)" fetchpriority="high" draggable="false">
+  <div id="info" role="status"><h2></h2><p></p></div>
+</main>
+<script type="module" src="erde.js"></script>
+</body>
+</html>
